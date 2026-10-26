@@ -7,8 +7,8 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 from app.schemas.entity import EntityRead
 from app.schemas.relation import RelationRead
 
-DocumentStatus = Literal["uploaded", "extracted", "deidentified", "processing", "completed", "failed"]
-FileType = Literal["pdf", "docx", "txt"]
+DocumentStatus = Literal["uploaded", "extracted", "deidentified", "processing", "completed", "failed", "unsupported"]
+FileType = str
 
 
 class DocumentUploadResponse(BaseModel):

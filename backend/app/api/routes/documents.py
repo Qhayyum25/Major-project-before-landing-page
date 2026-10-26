@@ -1,7 +1,9 @@
+import mimetypes
 import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, status
+from fastapi.responses import StreamingResponse
 
 from app.api.deps import CurrentUser, DbSession
 from app.schemas.common import ErrorResponse, Page
@@ -26,12 +28,13 @@ _errors = {401: {"model": ErrorResponse}, 404: {"model": ErrorResponse}}
 
 @router.post(
     "/upload", response_model=DocumentUploadResponse, status_code=status.HTTP_201_CREATED,
-    summary="Upload a PDF, DOCX or TXT document",
-    description="Validates extension, real file content and size, then stores the file under a "
-                "random server-side name. Server paths are never returned.",
+    summary="Upload any clinical document with automatic format detection",
+    description="Accepts any file directly, safely detects its real format server-side, validates content "
+                "and stores under a random UUID without path exposure. Clinical formats (PDF, DOCX, TXT, "
+                "XML, JSON) are ready for extraction; unsupported formats are safely stored.",
     responses={400: {"model": ErrorResponse}, 401: {"model": ErrorResponse},
                413: {"model": ErrorResponse}, 415: {"model": ErrorResponse}})
-def upload_document(file: Annotated[UploadFile, File(description="PDF, DOCX or TXT file")],
+def upload_document(file: Annotated[UploadFile, File(description="Clinical document or data file of any format")],
                     db: DbSession, user: CurrentUser) -> DocumentUploadResponse:
     doc = svc.create_document(db, user, file)
     return DocumentUploadResponse(document_id=doc.id, filename=doc.filename,
@@ -146,3 +149,114 @@ def delete_document(document_id: uuid.UUID, db: DbSession, user: CurrentUser) ->
     doc = svc.get_document(db, document_id, user)
     svc.delete_document(db, doc)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ------------------------------------------------------------------ download & export
+
+# Map of content types that are unsafe for raw download because browsers may
+# re-interpret encoding (RFC 7303: text/xml defaults to US-ASCII, which
+# conflicts with UTF-8 declarations).  Using application/octet-stream for
+# attachment downloads guarantees byte-for-byte fidelity regardless of format.
+_DOWNLOAD_MEDIA_TYPES: dict[str, str] = {
+    "xml":  "application/xml",
+    "json": "application/json",
+    "pdf":  "application/pdf",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "txt":  "text/plain; charset=utf-8",
+}
+
+
+def _download_media_type(filename: str, file_type: str) -> str:
+    """Return an explicit Content-Type suitable for binary downloads.
+
+    Avoids ``mimetypes.guess_type`` which returns ``text/xml`` on Windows,
+    causing Edge to misinterpret encoding (RFC 7303: text/xml without
+    charset defaults to US-ASCII, conflicting with UTF-8 XML content).
+    """
+    if file_type in _DOWNLOAD_MEDIA_TYPES:
+        return _DOWNLOAD_MEDIA_TYPES[file_type]
+    guessed = mimetypes.guess_type(filename)[0]
+    return guessed or "application/octet-stream"
+
+
+@router.get("/{document_id}/download",
+            summary="Download the original uploaded file",
+            description="Returns the exact bytes of the originally uploaded document, "
+                        "preserving its filename and format. Ownership is verified.",
+            responses={**_errors, 404: {"model": ErrorResponse}})
+def download_original(document_id: uuid.UUID, db: DbSession, user: CurrentUser) -> StreamingResponse:
+    from app.core.config import settings
+    from app.core.errors import AppError
+    from app.utils.file_utils import resolve_stored_path
+
+    doc = svc.get_document(db, document_id, user)
+    path = resolve_stored_path(settings.upload_path, doc.original_path)
+    if not path.is_file():
+        raise AppError(404, "FILE_MISSING",
+                       "The stored file could not be found on the server.")
+
+    media_type = _download_media_type(doc.filename, doc.file_type)
+
+    # Stream the file to avoid loading it entirely into memory
+    def _iter_file():
+        with open(path, "rb") as fh:
+            while chunk := fh.read(1024 * 1024):
+                yield chunk
+
+    # RFC 6266 Content-Disposition with the original filename
+    safe_fn = doc.filename.replace('"', "'")
+    return StreamingResponse(
+        _iter_file(),
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_fn}"',
+            "Content-Length": str(path.stat().st_size),
+        },
+    )
+
+
+@router.get("/{document_id}/export-pdf",
+            summary="Export extracted clinical data as a PDF report",
+            description="Generates a downloadable PDF containing document metadata, extracted "
+                        "entities, relations, and optionally the de-identified text. The report "
+                        "is clearly marked as automatically generated, not a verified diagnosis.",
+            responses={**_errors})
+def export_clinical_pdf(
+    document_id: uuid.UUID, db: DbSession, user: CurrentUser,
+    include_text: Annotated[bool, Query(
+        description="Include the de-identified text in the PDF")] = False,
+) -> StreamingResponse:
+    from sqlalchemy import select
+    from app.models import Entity, Relation
+    from app.services.pdf_export_service import generate_clinical_pdf
+
+    doc = svc.get_document(db, document_id, user)
+
+    entities = list(
+        db.execute(select(Entity).where(Entity.document_id == doc.id)).scalars().all()
+    )
+    relations = list(
+        db.execute(
+            select(Relation).where(Relation.document_id == doc.id)
+        ).scalars().all()
+    )
+    # Eagerly load the subject/object relationships for relations
+    for r in relations:
+        _ = r.subject  # triggers lazy load inside the session
+        _ = r.object
+
+    pdf_bytes = generate_clinical_pdf(
+        doc, entities, relations, include_text=include_text
+    )
+
+    stem = doc.filename.rsplit(".", 1)[0] if "." in doc.filename else doc.filename
+    export_name = f"{stem}_clinical_export.pdf".replace('"', "'")
+
+    return StreamingResponse(
+        iter([pdf_bytes]),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{export_name}"',
+            "Content-Length": str(len(pdf_bytes)),
+        },
+    )

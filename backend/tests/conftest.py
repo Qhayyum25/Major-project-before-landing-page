@@ -10,6 +10,7 @@ os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["JWT_SECRET_KEY"] = "test-secret-key-that-is-at-least-32-characters-long"
 os.environ["UPLOAD_DIR"] = _UPLOAD_TMP
 os.environ["LOG_LEVEL"] = "WARNING"
+os.environ["PRELOAD_MODELS"] = "false"
 
 import pytest
 from fastapi.testclient import TestClient

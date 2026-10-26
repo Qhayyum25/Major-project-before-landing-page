@@ -100,6 +100,9 @@ def _derive_observations(db: Session, doc: Document, entity_rows: list[Entity],
 def process_document(db: Session, doc: Document, ner: ClinicalNERModel,
                      relation_model: RelationExtractionModel,
                      deidentifier: Deidentifier) -> PipelineResult:
+    if doc.processing_status == "unsupported":
+        raise AppError(422, "UNSUPPORTED_EXTRACTION_FORMAT",
+                       "Uploaded — format not supported for clinical extraction.")
     started = time.perf_counter()
     doc_id = doc.id
     log = {"document_id": str(doc_id), "stage": "process"}

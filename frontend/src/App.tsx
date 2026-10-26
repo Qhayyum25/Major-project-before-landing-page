@@ -8,6 +8,9 @@ import LoginPage from "./pages/auth/LoginPage";
 import RegisterPage from "./pages/auth/RegisterPage";
 import DashboardPage from "./pages/DashboardPage";
 
+// Landing page (public)
+const LandingPage = lazy(() => import("./pages/landing/LandingPage"));
+
 // Route-level code splitting: everything past the dashboard loads on demand.
 const DocumentsPage = lazy(() => import("./pages/documents/DocumentsPage"));
 const DocumentDetailPage = lazy(() => import("./pages/documents/DocumentDetailPage"));
@@ -36,10 +39,12 @@ export default function App() {
         <AuthProvider>
           <BrowserRouter>
             <Routes>
+              <Route path="/landing" element={<Suspense fallback={<RouteFallback />}><LandingPage /></Suspense>} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
               <Route element={<AppShell />}>
                 <Route path="/" element={<DashboardPage />} />
+                <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/documents" element={<Suspense fallback={<RouteFallback />}><DocumentsPage /></Suspense>} />
                 <Route path="/documents/:id" element={<Suspense fallback={<RouteFallback />}><DocumentDetailPage /></Suspense>} />
                 <Route path="/patients" element={<Suspense fallback={<RouteFallback />}><PatientsPage /></Suspense>} />

@@ -35,10 +35,15 @@ def create_document(db: Session, user: User, upload: UploadFile) -> Document:
     filename = sanitize_filename(upload.filename)
     ext = validate_extension(filename)
     owner_dir = settings.upload_path / str(user.id)
-    stored_name, size = save_upload(upload, owner_dir, ext, settings.max_upload_bytes)
+    stored_name, size, detected_format, is_supported = save_upload(
+        upload, owner_dir, ext, settings.max_upload_bytes)
 
-    doc = Document(owner_id=user.id, filename=filename, file_type=ext, file_size=size,
-                   original_path=f"{user.id}/{stored_name}", processing_status="uploaded")
+    status = "uploaded" if is_supported else "unsupported"
+    error_msg = None if is_supported else "Uploaded — format not supported for clinical extraction."
+
+    doc = Document(owner_id=user.id, filename=filename, file_type=detected_format, file_size=size,
+                   original_path=f"{user.id}/{stored_name}", processing_status=status,
+                   error_message=error_msg)
     db.add(doc)
     try:
         db.commit()
@@ -46,7 +51,7 @@ def create_document(db: Session, user: User, upload: UploadFile) -> Document:
         db.rollback()
         delete_file_quietly(owner_dir / stored_name)   # don't leave orphan files behind
         raise
-    _log("document uploaded", doc, stage="upload")
+    _log("document uploaded", doc, stage="upload", status=status, format=detected_format)
     return doc
 
 
@@ -94,13 +99,16 @@ def clear_derived_data(db: Session, doc: Document) -> None:
 # ----------------------------------------------------------------- extraction
 def extract_document(db: Session, doc: Document) -> ExtractionResult:
     _ensure_not_processing(doc)
+    if doc.processing_status == "unsupported":
+        raise AppError(422, "UNSUPPORTED_EXTRACTION_FORMAT",
+                       "Uploaded — format not supported for clinical extraction.")
     path = resolve_stored_path(settings.upload_path, doc.original_path)
     try:
         result = extract_text(path, doc.file_type)
     except AppError as exc:
         # Record the failure (generic message only) and re-raise for the client.
         db.rollback()
-        doc.processing_status = "failed"
+        doc.processing_status = "unsupported" if exc.code in ("UNSUPPORTED_EXTRACTION_FORMAT", "UNSUPPORTED_FILE_TYPE") else "failed"
         doc.error_message = exc.message[:500]
         db.commit()
         logger.warning("extraction failed", extra={"document_id": str(doc.id), "stage": exc.code})

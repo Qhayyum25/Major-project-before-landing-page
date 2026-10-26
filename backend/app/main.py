@@ -4,7 +4,18 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import analytics, auth, documents, entities, patients, relations, search
+from app.api.routes import (
+    analytics,
+    assistant,
+    auth,
+    documents,
+    drugs,
+    entities,
+    patients,
+    recommendations,
+    relations,
+    search,
+)
 from app.core.config import settings
 from app.core.errors import register_exception_handlers
 from app.core.logging_config import setup_logging
@@ -39,6 +50,7 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware, allow_origins=settings.cors_origins_list,
         allow_credentials=True, allow_methods=["*"], allow_headers=["*"],
+        expose_headers=["Content-Disposition"],
     )
     register_middleware(app)
     register_exception_handlers(app)
@@ -50,6 +62,9 @@ def create_app() -> FastAPI:
     app.include_router(search.router)
     app.include_router(analytics.router)
     app.include_router(patients.router)
+    app.include_router(assistant.router)
+    app.include_router(drugs.router)
+    app.include_router(recommendations.router)
 
     @app.get("/health", tags=["System"], summary="Liveness check")
     def health() -> dict:

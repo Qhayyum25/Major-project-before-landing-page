@@ -33,10 +33,22 @@ def test_upload_never_exposes_server_paths(upload, client, auth_headers):
     assert "original_path" not in text and str(settings.upload_path) not in text
 
 
-def test_upload_rejects_unsupported_extension(upload):
-    r = upload("malware.exe", b"MZ\x90\x00")
-    assert r.status_code == 415 and r.json()["error"]["code"] == "UNSUPPORTED_FILE_TYPE"
-    assert upload("noextension", b"hello").status_code == 400
+def test_upload_unsupported_format_safely_stored_without_extraction(upload, client, auth_headers):
+    r = upload("image_scan.png", b"\x89PNG\r\n\x1a\nfakeimagebytes")
+    assert r.status_code == 201
+    body = r.json()
+    assert body["status"] == "unsupported"
+    doc_id = body["document_id"]
+
+    # Verify status endpoint shows unsupported
+    status_res = client.get(f"/api/documents/{doc_id}/status", headers=auth_headers).json()
+    assert status_res["status"] == "unsupported"
+    assert "format not supported for clinical extraction" in status_res["error_message"]
+
+    # Attempting to extract unsupported format returns 422 and does not crash
+    extract_res = client.post(f"/api/documents/{doc_id}/extract", headers=auth_headers)
+    assert extract_res.status_code == 422
+    assert "format not supported for clinical extraction" in extract_res.json()["error"]["message"]
 
 
 def test_upload_rejects_content_that_does_not_match_extension(upload):
@@ -224,3 +236,108 @@ def test_delete_via_api_cascades_to_entities_and_relations(upload, client, auth_
     assert client.delete(f"/api/documents/{doc_id}", headers=auth_headers).status_code == 204
     with SessionLocal() as db:
         assert db.query(Entity).count() == 0 and db.query(Relation).count() == 0
+
+
+# ------------------------------------------------------------------ XML & JSON upload & extraction tests
+def test_upload_and_extract_ccda_xml(upload, client, auth_headers):
+    ccda_sample = b"""<?xml version="1.0" encoding="UTF-8"?>
+<ClinicalDocument xmlns="urn:hl7-org:v3">
+  <recordTarget>
+    <patientRole>
+      <patient>
+        <name><given>Jane</given><family>Doe</family></name>
+        <administrativeGenderCode displayName="Female" code="F"/>
+        <birthTime value="19850612"/>
+      </patient>
+    </patientRole>
+  </recordTarget>
+  <component>
+    <structuredBody>
+      <component>
+        <section>
+          <title>Medications</title>
+          <text>
+            <table>
+              <thead><tr><th>Drug</th><th>Dose</th></tr></thead>
+              <tbody><tr><td>Lisinopril</td><td>10 mg oral</td></tr></tbody>
+            </table>
+          </text>
+        </section>
+      </component>
+      <component>
+        <section>
+          <title>Conditions</title>
+          <text>
+            <paragraph>Patient has Essential Hypertension and Asthma.</paragraph>
+          </text>
+        </section>
+      </component>
+    </structuredBody>
+  </component>
+</ClinicalDocument>"""
+    r = upload("synthea_record.xml", ccda_sample)
+    assert r.status_code == 201
+    doc_id = r.json()["document_id"]
+    assert r.json()["status"] == "uploaded"
+
+    ext_r = client.post(f"/api/documents/{doc_id}/extract", headers=auth_headers)
+    assert ext_r.status_code == 200
+    text = ext_r.json()["text"]
+    assert "Jane Doe" in text
+    assert "MEDICATIONS" in text
+    assert "Lisinopril" in text
+    assert "Hypertension" in text
+
+
+def test_upload_and_extract_fhir_json(upload, client, auth_headers):
+    fhir_sample = b"""{
+  "resourceType": "Bundle",
+  "type": "collection",
+  "entry": [
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "name": [{"given": ["Robert"], "family": "Smith"}],
+        "gender": "male",
+        "birthDate": "1972-11-20"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "code": {"text": "Type 2 diabetes mellitus"},
+        "clinicalStatus": {"coding": [{"code": "active"}]}
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "code": {"text": "Hemoglobin A1c"},
+        "valueQuantity": {"value": 7.4, "unit": "%"}
+      }
+    }
+  ]
+}"""
+    r = upload("patient_bundle.json", fhir_sample)
+    assert r.status_code == 201
+    doc_id = r.json()["document_id"]
+    assert r.json()["status"] == "uploaded"
+
+    ext_r = client.post(f"/api/documents/{doc_id}/extract", headers=auth_headers)
+    assert ext_r.status_code == 200
+    text = ext_r.json()["text"]
+    assert "Robert Smith" in text
+    assert "Type 2 diabetes mellitus" in text
+    assert "Hemoglobin A1c" in text
+
+
+def test_upload_xml_rejects_xxe_payload(upload):
+    malicious_xxe = b"""<?xml version="1.0"?>
+<!DOCTYPE test [
+<!ENTITY xxe SYSTEM "file:///etc/passwd">
+]>
+<ClinicalDocument>&xxe;</ClinicalDocument>"""
+    r = upload("attack.xml", malicious_xxe)
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == "SECURITY_VIOLATION"
+

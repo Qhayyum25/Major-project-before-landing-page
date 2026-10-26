@@ -6,6 +6,7 @@ import { MobileNav } from "./MobileNav";
 
 const TITLES: Record<string, string> = {
   "/": "Dashboard",
+  "/dashboard": "Dashboard",
   "/documents": "Documents",
   "/patients": "Patients",
   "/search": "Search",
@@ -45,6 +46,9 @@ export function AppShell() {
   }
 
   if (status === "anonymous") {
+    if (location.pathname === "/" || location.pathname === "/dashboard") {
+      return <Navigate to="/landing" replace />;
+    }
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 

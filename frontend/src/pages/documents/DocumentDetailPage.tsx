@@ -15,6 +15,8 @@ import {
   Check,
   Sparkles,
   ExternalLink,
+  Download,
+  FileDown,
 } from "lucide-react";
 import { documentsApi } from "../../api/documents";
 import { entitiesApi } from "../../api/entities";
@@ -86,6 +88,21 @@ export default function DocumentDetailPage() {
     },
   });
 
+  const downloadMutation = useMutation({
+    mutationFn: () => documentsApi.downloadOriginal(id, docQuery.data?.filename),
+    onError: (err) => toast(describeError(err), "error"),
+  });
+
+  const exportPdfMutation = useMutation({
+    mutationFn: () =>
+      documentsApi.exportPdf(
+        id,
+        /* include deidentified text in PDF */ true,
+        docQuery.data?.filename,
+      ),
+    onError: (err) => toast(describeError(err), "error"),
+  });
+
   if (docQuery.isLoading) return <DetailSkeleton />;
   if (docQuery.isError || !docQuery.data) {
     return (
@@ -148,7 +165,23 @@ export default function DocumentDetailPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+          <Button
+            variant="secondary"
+            loading={downloadMutation.isPending}
+            onClick={() => downloadMutation.mutate()}
+          >
+            <Download className="size-4 text-teal-600" />
+            Download Original
+          </Button>
+          <Button
+            variant="secondary"
+            loading={exportPdfMutation.isPending}
+            onClick={() => exportPdfMutation.mutate()}
+          >
+            <FileDown className="size-4 text-violet-600" />
+            Export Clinical Data (PDF)
+          </Button>
           <Button
             variant="secondary"
             loading={processMutation.isPending}

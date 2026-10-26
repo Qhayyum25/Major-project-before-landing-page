@@ -49,7 +49,7 @@ def test_docx_paragraphs_and_tables_in_order(tmp_path):
     ("pdf", b"%PDF-1.4 this is not really a pdf", "CORRUPTED_DOCUMENT"),
     ("docx", b"PK\x03\x04 not a real docx", "CORRUPTED_DOCUMENT"),
     ("docx", make_docx(paragraphs=("",), table=None), "EMPTY_DOCUMENT"),
-])
+], ids=["txt_empty", "pdf_blank", "pdf_corrupt", "docx_corrupt", "docx_empty"])
 def test_bad_documents_raise_clean_errors(tmp_path, ext, data, code):
     p = tmp_path / f"x.{ext}"
     p.write_bytes(data)

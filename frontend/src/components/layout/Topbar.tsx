@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useApiHealth } from "../../hooks/useApiHealth";
+import { RecommendationsModal } from "../domain/RecommendationsModal";
 
 export function Topbar({ title: _title }: { title?: string }) {
   const { user, logout } = useAuth();
@@ -20,6 +21,7 @@ export function Topbar({ title: _title }: { title?: string }) {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [navPill, setNavPill] = useState("study");
+  const [recModalOpen, setRecModalOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -45,7 +47,10 @@ export function Topbar({ title: _title }: { title?: string }) {
         </Link>
 
         <button
-          onClick={() => setNavPill("recommended")}
+          onClick={() => {
+            setNavPill("recommended");
+            setRecModalOpen(true);
+          }}
           className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-all cursor-pointer ${
             navPill === "recommended"
               ? "text-white bg-white/10"
@@ -145,6 +150,7 @@ export function Topbar({ title: _title }: { title?: string }) {
                   onClick={() => {
                     setMenuOpen(false);
                     logout();
+                    navigate("/landing");
                   }}
                   className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[12px] font-medium text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 transition-colors"
                 >
@@ -155,6 +161,14 @@ export function Topbar({ title: _title }: { title?: string }) {
           )}
         </div>
       </div>
+
+      <RecommendationsModal
+        isOpen={recModalOpen}
+        onClose={() => {
+          setRecModalOpen(false);
+          setNavPill("study");
+        }}
+      />
     </header>
   );
 }

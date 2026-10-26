@@ -6,8 +6,8 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 
-# Lifecycle: uploaded -> extracted -> deidentified -> processing -> completed | failed
-STATUSES = ("uploaded", "extracted", "deidentified", "processing", "completed", "failed")
+# Lifecycle: uploaded -> extracted -> deidentified -> processing -> completed | failed | unsupported
+STATUSES = ("uploaded", "extracted", "deidentified", "processing", "completed", "failed", "unsupported")
 
 
 class Document(Base):
@@ -21,12 +21,12 @@ class Document(Base):
         Uuid, ForeignKey("patients.id", ondelete="SET NULL"), nullable=True, index=True)
 
     filename: Mapped[str] = mapped_column(String(255))
-    file_type: Mapped[str] = mapped_column(String(10))            # pdf | docx | txt
+    file_type: Mapped[str] = mapped_column(String(50))            # pdf | docx | txt | xml | json | other
     file_size: Mapped[int] = mapped_column(BigInteger, default=0)
     original_path: Mapped[str] = mapped_column(String(512))       # relative to UPLOAD_DIR; never returned by the API
     extracted_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     deidentified_text: Mapped[str | None] = mapped_column(Text, nullable=True)
-    processing_status: Mapped[str] = mapped_column(String(20), default="uploaded", index=True)
+    processing_status: Mapped[str] = mapped_column(String(50), default="uploaded", index=True)
     error_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

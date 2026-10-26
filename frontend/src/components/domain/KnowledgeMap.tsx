@@ -6,6 +6,7 @@ import {
   ZoomOut,
   ChevronDown,
 } from "lucide-react";
+import { PathwayView } from "./PathwayView";
 
 interface TargetNode {
   id: string;
@@ -36,14 +37,17 @@ const NODES: TargetNode[] = [
 ];
 
 export function KnowledgeMap({
+  patientId,
   patientLabel = "Cetuximab",
 }: {
+  patientId?: string;
   patientLabel?: string;
   documents?: unknown[];
   entitiesByDoc?: unknown;
   relations?: unknown[];
   height?: number;
 }) {
+  const [viewMode, setViewMode] = useState<"map" | "pathway">("map");
   const [selectedTarget, setSelectedTarget] = useState(patientLabel || "Cetuximab");
   const [liked, setLiked] = useState(false);
   const [filterDrugs, setFilterDrugs] = useState(true);
@@ -51,6 +55,25 @@ export function KnowledgeMap({
   const [filterProteins, setFilterProteins] = useState(true);
   const [filterKinases, setFilterKinases] = useState(true);
   const [zoom, setZoom] = useState(1);
+
+  // Determine drug and target parameters for Pathway view
+  const isTargetMolecularNode = ["KRAS", "EGFR", "STK11", "BRAF", "PIK3CA"].includes(
+    selectedTarget.toUpperCase()
+  );
+  const drugName = isTargetMolecularNode ? "Cetuximab" : (selectedTarget === patientLabel ? "Cetuximab" : selectedTarget);
+  const targetName = isTargetMolecularNode ? selectedTarget : undefined;
+
+  if (viewMode === "pathway") {
+    return (
+      <PathwayView
+        drugName={drugName}
+        targetName={targetName}
+        patientId={patientId}
+        patientLabel={patientLabel}
+        onBack={() => setViewMode("map")}
+      />
+    );
+  }
 
   return (
     <div className="relative flex flex-col xl:flex-row items-stretch gap-6 select-none bg-[#05080E] text-white">
@@ -479,7 +502,11 @@ export function KnowledgeMap({
 
         {/* Pathway CTA Button matching Image 1 */}
         <div className="pt-4 border-t border-white/[0.06]">
-          <button className="w-full flex items-center justify-between rounded-xl bg-[#00E599] px-5 py-3 text-[14px] font-bold text-[#05080E] shadow-[0_0_20px_rgba(0,229,153,0.35)] hover:bg-[#00c985] hover:scale-[1.01] transition-all cursor-pointer">
+          <button
+            id="pathway-btn"
+            onClick={() => setViewMode("pathway")}
+            className="w-full flex items-center justify-between rounded-xl bg-[#00E599] px-5 py-3 text-[14px] font-bold text-[#05080E] shadow-[0_0_20px_rgba(0,229,153,0.35)] hover:bg-[#00c985] hover:scale-[1.01] transition-all cursor-pointer"
+          >
             <span>Pathway</span>
             <ChevronRight className="size-4" />
           </button>

@@ -141,6 +141,7 @@ export default function PatientDetailPage() {
           />
           <CardBody className="p-6">
             <KnowledgeMap
+              patientId={patient.id}
               patientLabel={patient.anonymized_identifier}
               documents={documents}
               entitiesByDoc={entitiesByDoc}

@@ -7,26 +7,33 @@ from pathlib import Path
 from fastapi import UploadFile
 
 from app.core.errors import AppError
-from app.utils.validators import MAX_FILENAME_LENGTH, validate_extension, validate_signature
+from app.utils.validators import (MAX_FILENAME_LENGTH, detect_and_validate_format,
+                                  validate_extension)
 
 _CHUNK = 1024 * 1024
 _UNSAFE = re.compile(r"[^\w.\- ()]", re.UNICODE)
 
 
 def sanitize_filename(raw: str | None) -> str:
-    """Return a display-safe filename (no directories, control chars or odd symbols)."""
+    """Return a display-safe filename (no directories, control chars or path traversal)."""
     if not raw:
         raise AppError(400, "INVALID_FILENAME", "A filename is required.")
-    name = raw.replace("\\", "/").split("/")[-1]           # drop any directory part
+    # Neutralize path traversal, windows drive letters and backslashes
+    name = raw.replace("\\", "/").split("/")[-1]
     name = unicodedata.normalize("NFKC", name)
     name = "".join(ch for ch in name if ch.isprintable())   # drop control characters
     name = _UNSAFE.sub("_", name).strip(" .")
     name = re.sub(r"\s+", " ", name)
-    if not name or "." not in name:
+    if not name:
         raise AppError(400, "INVALID_FILENAME", "The filename is invalid.")
-    if len(name) > MAX_FILENAME_LENGTH:
+
+    if "." in name:
         stem, ext = name.rsplit(".", 1)
-        name = f"{stem[:MAX_FILENAME_LENGTH - len(ext) - 1]}.{ext}"
+        if len(name) > MAX_FILENAME_LENGTH:
+            name = f"{stem[:MAX_FILENAME_LENGTH - len(ext) - 1]}.{ext}"
+    else:
+        if len(name) > MAX_FILENAME_LENGTH:
+            name = name[:MAX_FILENAME_LENGTH]
     return name
 
 
@@ -39,20 +46,21 @@ def resolve_stored_path(upload_root: Path, relative_path: str) -> Path:
     return target
 
 
-def save_upload(upload: UploadFile, owner_dir: Path, ext: str, max_bytes: int) -> tuple[str, int]:
+def save_upload(upload: UploadFile, owner_dir: Path, ext: str, max_bytes: int
+                ) -> tuple[str, int, str, bool]:
     """Stream `upload` to disk under a random server-generated name.
 
-    Returns (stored_file_name, size_in_bytes). The client-supplied filename is never
-    used on disk, so path traversal is impossible by construction.
+    Returns (stored_file_name, size_in_bytes, detected_format, is_supported).
+    The client-supplied filename is never used on disk, so path traversal is impossible
+    by construction. Files are stored securely and never marked executable.
     """
     if upload.size is not None and upload.size > max_bytes:
         raise AppError(413, "PAYLOAD_TOO_LARGE",
                        f"File exceeds the {max_bytes // (1024 * 1024)} MB limit.")
 
     owner_dir.mkdir(parents=True, exist_ok=True)
-    stored_name = f"{uuid.uuid4().hex}.{ext}"
-    final_path = owner_dir / stored_name
-    part_path = owner_dir / f"{stored_name}.part"
+    file_id = uuid.uuid4().hex
+    part_path = owner_dir / f"{file_id}.part"
     total = 0
     try:
         with open(part_path, "wb") as out:
@@ -62,14 +70,24 @@ def save_upload(upload: UploadFile, owner_dir: Path, ext: str, max_bytes: int) -
                     raise AppError(413, "PAYLOAD_TOO_LARGE",
                                    f"File exceeds the {max_bytes // (1024 * 1024)} MB limit.")
                 out.write(chunk)
+        # Ensure the uploaded file handle is closed to avoid Windows file lock issues
+        try:
+            upload.file.close()
+        except Exception:
+            pass
         if total == 0:
             raise AppError(400, "EMPTY_FILE", "The uploaded file is empty.")
-        validate_signature(part_path, ext)
+
+        detected_format, is_supported = detect_and_validate_format(
+            part_path, ext, upload.filename or "")
+
+        stored_name = f"{file_id}.{detected_format}"
+        final_path = owner_dir / stored_name
         part_path.rename(final_path)
     except BaseException:
         part_path.unlink(missing_ok=True)
         raise
-    return stored_name, total
+    return stored_name, total, detected_format, is_supported
 
 
 def delete_file_quietly(path: Path) -> bool:

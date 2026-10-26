@@ -6,25 +6,24 @@ export function Logo({
 }) {
   return (
     <div className="flex items-center gap-3 select-none">
-      {/* Glowing Green Heart ECG Mark matching Image 2 */}
-      <div className="relative flex size-9 items-center justify-center rounded-xl bg-[#00E599]/10 border border-[#00E599]/30 shadow-[0_0_15px_rgba(0,229,153,0.3)]">
+      {/* MediStruct Glowing Clinical Node Mark */}
+      <div className="relative flex size-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#e84393]/20 to-[#a855f7]/20 border border-[#e84393]/30 shadow-[0_0_15px_rgba(232,67,147,0.25)]">
         <svg viewBox="0 0 24 24" fill="none" className="size-5">
-          {/* Heart Outline */}
+          <circle cx="12" cy="8" r="3" stroke="#e84393" strokeWidth="1.5" />
           <path
-            d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572"
-            stroke="#00E599"
-            strokeWidth="1.8"
+            d="M12 11c0 3-3 5-3 8h6c0-3-3-5-3-8z"
+            stroke="#a855f7"
+            strokeWidth="1.5"
             strokeLinecap="round"
-            strokeLinejoin="round"
           />
-          {/* ECG Pulse line */}
           <path
-            d="M7 12h2.5l1.5 -3l2 6l1.5 -3h2.5"
-            stroke="#00E599"
-            strokeWidth="1.6"
+            d="M6 6l2 2M18 6l-2 2M4 12h3M17 12h3M7 17l2-1M17 17l-2-1"
+            stroke="#e84393"
+            strokeWidth="1"
             strokeLinecap="round"
-            strokeLinejoin="round"
+            opacity="0.6"
           />
+          <circle cx="12" cy="8" r="1" fill="#e84393" />
         </svg>
       </div>
 
@@ -32,9 +31,9 @@ export function Logo({
         <div className="flex flex-col">
           <div className="flex items-center gap-1.5">
             <span className="text-[17px] font-extrabold tracking-tight text-white">
-              MediCore
+              MediStruct
             </span>
-            <span className="rounded-md bg-[#00E599]/20 px-1.5 py-0.5 text-[11px] font-black uppercase tracking-wider text-[#00E599] border border-[#00E599]/30">
+            <span className="rounded-md bg-[#e84393]/20 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#e84393] border border-[#e84393]/30">
               AI
             </span>
           </div>

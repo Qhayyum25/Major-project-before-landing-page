@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   ShieldCheck,
   Server,
@@ -17,6 +18,7 @@ import { formatDateTime } from "../lib/format";
 
 export default function SettingsPage() {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const healthy = useApiHealth();
   const [copied, setCopied] = useState(false);
 
@@ -54,7 +56,13 @@ export default function SettingsPage() {
             <Row label="Session Status" value={<span className="text-emerald-600 font-medium">Active (Bearer Token)</span>} />
 
             <div className="pt-3 border-t border-[var(--color-line)]">
-              <Button variant="danger" onClick={logout}>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  logout();
+                  navigate("/landing");
+                }}
+              >
                 <LogOut className="size-3.5" /> Sign out of workspace
               </Button>
             </div>

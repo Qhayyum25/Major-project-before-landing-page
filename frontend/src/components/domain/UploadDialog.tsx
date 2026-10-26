@@ -15,7 +15,7 @@ import { documentsApi } from "../../api/documents";
 import { describeError } from "../../lib/errors";
 import { cn } from "../../lib/cn";
 
-const ACCEPTED_MIME = ".pdf,.docx,.txt";
+// Accept all file types; no MIME restriction
 
 type Step = "idle" | "uploaded" | "deidentifying" | "nlp" | "relations" | "completed" | "failed";
 
@@ -129,22 +129,12 @@ export function UploadDialog({ open, onClose }: { open: boolean; onClose: () => 
               </p>
             </div>
 
-            <div className="flex items-center gap-2 pt-2">
-              <span className="rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] px-3 py-1 font-mono text-[11px] font-medium text-[var(--color-ink-soft)]">
-                PDF
-              </span>
-              <span className="rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] px-3 py-1 font-mono text-[11px] font-medium text-[var(--color-ink-soft)]">
-                DOCX
-              </span>
-              <span className="rounded-full bg-[var(--color-surface)] border border-[var(--color-line)] px-3 py-1 font-mono text-[11px] font-medium text-[var(--color-ink-soft)]">
-                TXT
-              </span>
-            </div>
+
 
             <input
               ref={inputRef}
               type="file"
-              accept={ACCEPTED_MIME}
+              accept="*/*"
               className="hidden"
               onChange={(e) => handleFiles(e.target.files)}
             />

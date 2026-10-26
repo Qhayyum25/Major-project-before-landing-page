@@ -7,9 +7,10 @@ export type DocumentStatus =
   | "deidentified"
   | "processing"
   | "completed"
-  | "failed";
+  | "failed"
+  | "unsupported";
 
-export type FileType = "pdf" | "docx" | "txt";
+export type FileType = "pdf" | "docx" | "txt" | "xml" | "json" | string;
 
 export interface Page<T> {
   items: T[];
@@ -243,3 +244,169 @@ export interface CohortResponse {
   page: number;
   page_size: number;
 }
+
+// ---------------------------------------------------------------- assistant
+export interface AssistantMessage {
+  role: "user" | "assistant";
+  content: string;
+  timestamp?: string;
+}
+
+export interface SourceReference {
+  source_type: "patient_record" | "entity" | "relation" | "external" | "general_knowledge" | string;
+  source_label: string;
+  detail?: string | null;
+  url?: string | null;
+  document_id?: string | null;
+  confidence?: number | null;
+  date?: string | null;
+}
+
+export interface AssistantRequest {
+  message: string;
+  patient_id?: string | null;
+  conversation_history?: AssistantMessage[];
+}
+
+export interface AssistantResponse {
+  answer: string;
+  sources: SourceReference[];
+  patient_context_used: boolean;
+  mode: "ai" | "evidence_based" | string;
+  disclaimer: string;
+}
+
+export interface AssistantStatus {
+  llm_available: boolean;
+  evidence_mode_available: boolean;
+  drug_search_available: boolean;
+}
+
+// ---------------------------------------------------------------- drugs
+export interface DrugSourceInfo {
+  source_name: string;
+  source_url?: string | null;
+  last_updated?: string | null;
+}
+
+export interface DrugSearchResult {
+  drug_name: string;
+  brand_names: string[];
+  generic_name?: string | null;
+  active_ingredients: string[];
+  drug_class?: string | null;
+  indications: string[];
+  warnings: string[];
+  contraindications: string[];
+  adverse_reactions: string[];
+  interactions: string[];
+  dosage_forms: string[];
+  manufacturer?: string | null;
+  source: DrugSourceInfo;
+  is_local: boolean;
+}
+
+export interface DrugSearchResponse {
+  query: string;
+  local_results: DrugSearchResult[];
+  external_results: DrugSearchResult[];
+  total_local: number;
+  total_external: number;
+  sources_queried: string[];
+  sources_failed: string[];
+  has_more: boolean;
+}
+
+export interface DrugInfoRequest {
+  question: string;
+}
+
+export interface DrugInfoSourceRef {
+  title: string;
+  url?: string | null;
+  source_name: string;
+}
+
+export interface DrugInfoResponse {
+  question: string;
+  answer: string;
+  sources: DrugInfoSourceRef[];
+  disclaimer: string;
+}
+
+export interface PathwayNode {
+  id: string;
+  label: string;
+  entity_type: string;
+  description?: string | null;
+  properties?: Record<string, unknown>;
+  is_target?: boolean;
+  source?: string;
+}
+
+export interface PathwayEdge {
+  id: string;
+  source: string;
+  target: string;
+  relation_type: string;
+  confidence?: number;
+  evidence?: string | null;
+  source_name?: string;
+  source_url?: string | null;
+}
+
+export interface PathwayResponse {
+  drug_name: string;
+  target_name?: string | null;
+  mechanism_of_action?: string | null;
+  pharm_class?: string | null;
+  nodes: PathwayNode[];
+  edges: PathwayEdge[];
+  total_nodes: number;
+  total_edges: number;
+  sources: DrugInfoSourceRef[];
+  disclaimer: string;
+}
+
+
+// ---------------------------------------------------------------- recommendations
+export interface RecommendationSourceRef {
+  document_id?: string | null;
+  document_filename?: string | null;
+  entity_text?: string | null;
+  entity_type?: string | null;
+  relation_type?: string | null;
+  observation_type?: string | null;
+  observation_value?: string | null;
+  confidence?: number | null;
+  date?: string | null;
+}
+
+export interface Recommendation {
+  category: string;
+  title: string;
+  detail: string;
+  reasoning: string;
+  severity: "info" | "warning" | "critical" | string;
+  sources: RecommendationSourceRef[];
+}
+
+export interface RecommendationsResponse {
+  patient_id: string;
+  patient_identifier: string;
+  recommendations: Recommendation[];
+  total: number;
+  data_summary: {
+    total_documents?: number;
+    completed_documents?: number;
+    total_entities?: number;
+    total_relations?: number;
+    total_observations?: number;
+    medications_found?: string[];
+    conditions_found?: string[];
+    symptoms_found?: string[];
+    [key: string]: unknown;
+  };
+  disclaimer: string;
+}
+

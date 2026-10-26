@@ -10,6 +10,7 @@ const STATUS_CONFIG: Record<
   processing:   { label: "Processing",   dot: "#FBBF24", bg: "#FFFBEB", text: "#B45309" },
   completed:    { label: "Completed",    dot: "#34D399", bg: "#ECFDF5", text: "#065F46" },
   failed:       { label: "Failed",       dot: "#F87171", bg: "#FFF1F2", text: "#BE123C" },
+  unsupported:  { label: "Unsupported",  dot: "#94A3B8", bg: "#F1F5F9", text: "#475569" },
 };
 
 export function StatusBadge({ status }: { status: DocumentStatus }) {
